@@ -1,13 +1,14 @@
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
-
+import os
 from typing import Optional
 from pathlib import Path
 from io import BytesIO
 
 import pandas as pd
+
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
 from review_engine import analyze_review
 
@@ -27,7 +28,9 @@ from rating_analytics import (
 )
 
 
+# ==================================================
 # APPLICATION CONFIGURATION
+# ==================================================
 
 app = FastAPI(
     title="ReviewShield AI",
@@ -36,30 +39,46 @@ app = FastAPI(
 )
 
 
+# ==================================================
 # CORS CONFIGURATION
+# ==================================================
+
+allowed_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+]
+
+frontend_origins = os.getenv("FRONTEND_URL", "")
+
+allowed_origins.extend(
+    origin.strip().rstrip("/")
+    for origin in frontend_origins.split(",")
+    if origin.strip()
+)
 
 app.add_middleware(
     CORSMiddleware,
-
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ],
-
+    allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"]
 )
 
 
+# ==================================================
 # PROJECT CONFIGURATION
+# ==================================================
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+MODEL_PATH = BASE_DIR / "models" / "review_model.pkl"
 
 MAX_FILE_SIZE = 5 * 1024 * 1024
 
 
+# ==================================================
 # INPUT VALIDATION
+# ==================================================
 
 class ReviewRequest(BaseModel):
 
@@ -76,7 +95,9 @@ class ReviewRequest(BaseModel):
     )
 
 
+# ==================================================
 # ENDPOINT 1: ROOT
+# ==================================================
 
 @app.get("/")
 def home():
@@ -88,10 +109,36 @@ def home():
     }
 
 
+# ==================================================
 # ENDPOINT 2: HEALTH CHECK
+# ==================================================
 
 @app.get("/api/health")
 def health_check():
+
+    if not MODEL_PATH.is_file():
+
+        raise HTTPException(
+            status_code=503,
+            detail="Review classification model is unavailable"
+        )
+
+    try:
+
+        result = analyze_review(
+            "The product works as expected.",
+            4
+        )
+
+        if "error" in result:
+            raise ValueError("Model inference failed")
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Review analysis engine is unavailable"
+        )
 
     return {
         "status": "healthy",
@@ -100,7 +147,9 @@ def health_check():
     }
 
 
+# ==================================================
 # ENDPOINT 3: SINGLE REVIEW ANALYSIS
+# ==================================================
 
 @app.post("/api/analyze")
 def analyze_single_review(request: ReviewRequest):
@@ -124,12 +173,16 @@ def analyze_single_review(request: ReviewRequest):
         "data": {
             **result,
             **risk,
-            "duplicate_analysis": "Not evaluated for single review"
+            "duplicate_analysis": (
+                "Not evaluated for single review"
+            )
         }
     }
 
 
+# ==================================================
 # COMPLETE BATCH INTELLIGENCE
+# ==================================================
 
 def process_batch(df):
 
@@ -144,23 +197,23 @@ def process_batch(df):
         "reviews": results
     }
 
-    # Calculate risk
+    # Calculate review-level risk
     risk_results = analyze_batch_risk(
         batch_report
     )
 
+    # Generate risk summary
     risk_summary = generate_risk_summary(
         risk_results
     )
 
-    # Calculate rating impact
+    # Calculate risk-adjusted rating
     rating_analysis = calculate_rating_impact(
         risk_results
     )
 
     return {
         "status": "success",
-
         "data": {
             "batch_summary": summary,
             "risk_summary": risk_summary,
@@ -170,7 +223,9 @@ def process_batch(df):
     }
 
 
+# ==================================================
 # ENDPOINT 4: BULK CSV ANALYSIS
+# ==================================================
 
 @app.post("/api/analyze/bulk")
 def analyze_bulk_reviews(
@@ -179,7 +234,10 @@ def analyze_bulk_reviews(
 
     try:
 
-        if not file.filename or not file.filename.lower().endswith(".csv"):
+        if (
+            not file.filename
+            or not file.filename.lower().endswith(".csv")
+        ):
 
             raise HTTPException(
                 status_code=400,
@@ -229,7 +287,9 @@ def analyze_bulk_reviews(
         file.file.close()
 
 
+# ==================================================
 # ENDPOINT 5: SAMPLE DATA ANALYSIS
+# ==================================================
 
 @app.get("/api/sample")
 def analyze_sample_data():
@@ -252,7 +312,9 @@ def analyze_sample_data():
     return process_batch(df)
 
 
+# ==================================================
 # ENDPOINT 6: PLATFORM INFORMATION
+# ==================================================
 
 @app.get("/api/info")
 def platform_info():
