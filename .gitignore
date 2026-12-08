@@ -1,0 +1,32 @@
+# Python environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Operating system
+.DS_Store
+
+# Frontend
+node_modules/
+dist/
+.vite/
+
+# Training datasets
+data/reviews.csv
+data/cleaned_reviews.csv
+data/analysis_results.csv
+
+# Internal model evaluation
+evaluation/
+
+# Logs
+*.log
+.venv-test/
+requirements-dev.txt
